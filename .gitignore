@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.pytest_tmp/
+pytest-cache-files-*
+.venv/
+dist/
+build/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+data/
+uuapi.key
+*.key

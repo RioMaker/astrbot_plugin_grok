@@ -1,0 +1,19 @@
+name: astrbot_plugin_grok_uuapi
+display_name: Grok AI 全能助手（UUAPI）
+short_desc: 通过 UUAPI 调用 Grok 生图、图生图、生视频与联网对话，支持 LLM 工具调用与成本管控。
+desc: |
+  通过 UUAPI（OpenAI 兼容网关）接入 Grok 全家的多媒体与联网能力：
+  文生图、图生图、图生视频、Grok 对话（自动联网）。
+  支持被聊天模型作为 LLM Tool 直接调用，可在 AstrBot 配置界面调整模型、超时、
+  群白名单与各项限额；内置按人/按群的调用次数窗口、成功配额、冷却时间，
+  以及每日/每月/累计总消耗与并发上限，用于管控 API 成本。
+version: "1.0.0"
+author: Rio
+repo: "https://github.com/RioMaker/astrbot_plugin_grok_uuapi"
+astrbot_version: ">=4.13.0"
+tags:
+  - grok
+  - uuapi
+  - image-generation
+  - video-generation
+  - llm-tool

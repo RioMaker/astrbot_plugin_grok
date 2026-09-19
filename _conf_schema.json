@@ -1,0 +1,734 @@
+{
+  "api": {
+    "description": "API 连接（UUAPI）",
+    "type": "object",
+    "hint": "UUAPI 是 OpenAI 兼容网关，鉴权使用 Authorization: Bearer <key>。模型名必须是你的 API Key 所在「图片分组」已开通的名称。",
+    "items": {
+      "base_url": {
+        "description": "API Base URL",
+        "type": "string",
+        "default": "https://uuapi.shop/v1",
+        "hint": "填写到 /v1；省略 /v1 时插件会自动补齐。同一网关的镜像域名也可使用。"
+      },
+      "api_key": {
+        "description": "UUAPI API Key",
+        "type": "string",
+        "default": "",
+        "obvious_hint": true,
+        "hint": "可直接填写 sk-...，也可填写 $UUAPI_API_KEY 从环境变量读取，避免密钥明文落盘。不要把真实密钥提交到 Git。"
+      },
+      "image_model": {
+        "description": "文生图模型",
+        "type": "string",
+        "default": "grok-imagine-image",
+        "hint": "Grok 图像分组常见名称：grok-imagine-image、grok-imagine-image-2.0、grok-imagine-image-quality。务必用 /grok模型 核对后再填。"
+      },
+      "edit_model": {
+        "description": "图生图（参考图编辑）模型",
+        "type": "string",
+        "default": "grok-imagine-edit",
+        "hint": "消息中附带或引用图片时会用这个模型走 /images/edits。"
+      },
+      "video_model": {
+        "description": "视频生成模型",
+        "type": "string",
+        "default": "grok-imagine-video",
+        "hint": "例如 grok-imagine-video、grok-imagine-video-1.5。需要该分组已开通视频生成权限。"
+      },
+      "chat_model": {
+        "description": "对话 / 联网模型",
+        "type": "string",
+        "default": "grok-4-fast",
+        "hint": "例如 grok-4-fast、grok-4.5、grok-4.3。联网搜索能力取决于模型本身。"
+      },
+      "edit_image_field": {
+        "description": "参考图上传字段名",
+        "type": "string",
+        "default": "image",
+        "options": [
+          "image",
+          "image[]"
+        ],
+        "labels": [
+          "image（默认）",
+          "image[]（部分网关要求数组字段）"
+        ],
+        "hint": "multipart 上传参考图时使用的字段名；网关不支持多图时可尝试 image[]。"
+      },
+      "user_agent": {
+        "description": "请求 User-Agent",
+        "type": "string",
+        "default": "AstrBot-GrokSuite/1.0.0",
+        "collapsed": true,
+        "hint": "部分中转网关会校验 User-Agent，不建议留空。"
+      },
+      "extra_headers": {
+        "description": "额外请求头（JSON）",
+        "type": "text",
+        "default": "",
+        "collapsed": true,
+        "editor_mode": true,
+        "editor_language": "json",
+        "hint": "例如 {\"X-Trace-Id\":\"astrbot\"}。留空表示不添加。"
+      },
+      "image_timeout": {
+        "description": "生图超时（秒）",
+        "type": "int",
+        "default": 180,
+        "slider": {
+          "min": 30,
+          "max": 600,
+          "step": 10
+        },
+        "hint": "单次图片生成的最长等待时间。"
+      },
+      "video_timeout": {
+        "description": "视频超时（秒）",
+        "type": "int",
+        "default": 600,
+        "slider": {
+          "min": 60,
+          "max": 1800,
+          "step": 30
+        },
+        "hint": "视频生成通常需要数分钟；视频在后台任务中执行，不受工具调用超时限制。"
+      },
+      "chat_timeout": {
+        "description": "对话超时（秒）",
+        "type": "int",
+        "default": 90,
+        "slider": {
+          "min": 10,
+          "max": 300,
+          "step": 10
+        }
+      },
+      "max_media_mb": {
+        "description": "单个返回媒体大小上限（MB）",
+        "type": "int",
+        "default": 60,
+        "collapsed": true,
+        "hint": "超过该大小的图片或视频会被拒绝，防止上游返回异常文件占满磁盘。"
+      }
+    }
+  },
+  "access": {
+    "description": "权限与群白名单",
+    "type": "object",
+    "hint": "群白名单留空 = 所有群可用（默认全开）。黑名单优先级高于白名单。",
+    "items": {
+      "permission_mode": {
+        "description": "使用权限范围",
+        "type": "string",
+        "default": "admin",
+        "options": [
+          "admin",
+          "member",
+          "everyone"
+        ],
+        "labels": [
+          "仅管理员（推荐，当前默认）",
+          "群成员（私聊需另行开启）",
+          "所有人（含私聊）"
+        ],
+        "hint": "指令与 LLM 工具都受此限制。改为「群成员」即可对白名单群内所有人生效，成本由下面的限额控制。"
+      },
+      "group_whitelist": {
+        "description": "群白名单",
+        "type": "list",
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "hint": "留空 = 不限制任何群（默认全开）。填写群号后只有清单内的群可用。"
+      },
+      "group_blacklist": {
+        "description": "群黑名单",
+        "type": "list",
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "hint": "清单内的群一律拒绝，优先级高于白名单。"
+      },
+      "user_whitelist": {
+        "description": "用户白名单",
+        "type": "list",
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "hint": "留空 = 不限制用户。填写 QQ 号后只允许清单内的用户使用。"
+      },
+      "user_blacklist": {
+        "description": "用户黑名单",
+        "type": "list",
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "hint": "清单内的用户一律拒绝。"
+      },
+      "admin_bypass": {
+        "description": "管理员跳过权限与白名单",
+        "type": "bool",
+        "default": true,
+        "hint": "开启后 AstrBot 管理员始终可用，不受权限模式、白名单与冷却限制（全局并发上限仍然生效）。"
+      },
+      "allow_private": {
+        "description": "允许私聊使用",
+        "type": "bool",
+        "default": true,
+        "hint": "关闭后私聊请求一律拒绝，只在群聊中可用。"
+      }
+    }
+  },
+  "limits": {
+    "description": "成本管控（全局默认）",
+    "type": "object",
+    "hint": "这里的每日/每月/累计上限是四种能力的默认值；每种能力可在各自的「限额」小节里单独覆盖。0 表示不限制。",
+    "items": {
+      "timezone_offset": {
+        "description": "每日刷新时区",
+        "type": "string",
+        "default": "Asia/Shanghai",
+        "hint": "可填 Asia/Shanghai、UTC、或数字偏移如 8、-5。每日总量以该时区的零点为新的一天。"
+      },
+      "daily_limit": {
+        "description": "每日总消耗上限（点）",
+        "type": "float",
+        "default": 200.0,
+        "slider": {
+          "min": 0,
+          "max": 2000,
+          "step": 10
+        },
+        "hint": "所有能力合计的每日总消耗上限（点），按上面的时区在零点刷新。0 = 不限制。"
+      },
+      "monthly_limit": {
+        "description": "每月总消耗上限（点）",
+        "type": "float",
+        "default": 3000.0,
+        "hint": "所有能力合计的每月总消耗上限（点）。0 = 不限制。"
+      },
+      "total_limit": {
+        "description": "累计总消耗上限（点）",
+        "type": "float",
+        "default": 0.0,
+        "hint": "所有能力合计的永久累计上限（点），适合给试用 Key 设死额度。0 = 不限制。"
+      },
+      "image": {
+        "description": "文生图限额（单人/单群）",
+        "type": "object",
+        "items": {
+          "cost": {
+            "description": "单次成本点数",
+            "type": "float",
+            "default": 1.0,
+            "hint": "点数即相对成本权重。例如把视频设为 10、图片设为 1，则一次视频相当于十张图。"
+          },
+          "user_cooldown": {
+            "description": "单人冷却（秒）",
+            "type": "int",
+            "default": 30,
+            "hint": "同一用户两次调用之间的最短间隔。0 = 无冷却。"
+          },
+          "group_cooldown": {
+            "description": "单群冷却（秒）",
+            "type": "int",
+            "default": 10,
+            "hint": "同一群内所有人共享的最短间隔。0 = 无冷却。"
+          },
+          "user_attempts": {
+            "description": "单人调用次数上限",
+            "type": "int",
+            "default": 5,
+            "hint": "在下方窗口内允许的调用次数（含失败与拒绝，防止刷接口）。0 = 不限制。"
+          },
+          "user_attempt_window": {
+            "description": "单人调用计数窗口（秒）",
+            "type": "int",
+            "default": 600,
+            "hint": "默认 600 秒（10 分钟）内最多调用 5 次。"
+          },
+          "user_quota": {
+            "description": "单人成功配额（点）",
+            "type": "float",
+            "default": 5.0,
+            "hint": "窗口内成功生成累计消耗上限；只有真正出图才计费，失败不计。0 = 不限制。"
+          },
+          "user_quota_window": {
+            "description": "单人配额窗口（秒）",
+            "type": "int",
+            "default": 3600
+          },
+          "group_attempts": {
+            "description": "单群调用次数上限",
+            "type": "int",
+            "default": 20,
+            "hint": "0 = 不限制。私聊不套用群限额。"
+          },
+          "group_attempt_window": {
+            "description": "单群调用计数窗口（秒）",
+            "type": "int",
+            "default": 600
+          },
+          "group_quota": {
+            "description": "单群成功配额（点）",
+            "type": "float",
+            "default": 20.0,
+            "hint": "0 = 不限制。"
+          },
+          "group_quota_window": {
+            "description": "单群配额窗口（秒）",
+            "type": "int",
+            "default": 3600
+          },
+          "user_concurrency": {
+            "description": "单人并发任务上限",
+            "type": "int",
+            "default": 1,
+            "hint": "同一用户同时在后台生成的任务数。0 = 不限制。"
+          },
+          "group_concurrency": {
+            "description": "单群并发任务上限",
+            "type": "int",
+            "default": 2
+          },
+          "global_concurrency": {
+            "description": "全局并发任务上限",
+            "type": "int",
+            "default": 3,
+            "hint": "所有群和用户合计的在途任务数，直接决定峰值成本。"
+          }
+        }
+      },
+      "edit": {
+        "description": "图生图限额（单人/单群）",
+        "type": "object",
+        "items": {
+          "cost": {
+            "description": "单次成本点数",
+            "type": "float",
+            "default": 1.5
+          },
+          "user_cooldown": {
+            "description": "单人冷却（秒）",
+            "type": "int",
+            "default": 45
+          },
+          "group_cooldown": {
+            "description": "单群冷却（秒）",
+            "type": "int",
+            "default": 15
+          },
+          "user_attempts": {
+            "description": "单人调用次数上限",
+            "type": "int",
+            "default": 3
+          },
+          "user_attempt_window": {
+            "description": "单人调用计数窗口（秒）",
+            "type": "int",
+            "default": 600
+          },
+          "user_quota": {
+            "description": "单人成功配额（点）",
+            "type": "float",
+            "default": 5.0
+          },
+          "user_quota_window": {
+            "description": "单人配额窗口（秒）",
+            "type": "int",
+            "default": 3600
+          },
+          "group_attempts": {
+            "description": "单群调用次数上限",
+            "type": "int",
+            "default": 10
+          },
+          "group_attempt_window": {
+            "description": "单群调用计数窗口（秒）",
+            "type": "int",
+            "default": 600
+          },
+          "group_quota": {
+            "description": "单群成功配额（点）",
+            "type": "float",
+            "default": 15.0
+          },
+          "group_quota_window": {
+            "description": "单群配额窗口（秒）",
+            "type": "int",
+            "default": 3600
+          },
+          "user_concurrency": {
+            "description": "单人并发任务上限",
+            "type": "int",
+            "default": 1
+          },
+          "group_concurrency": {
+            "description": "单群并发任务上限",
+            "type": "int",
+            "default": 1
+          },
+          "global_concurrency": {
+            "description": "全局并发任务上限",
+            "type": "int",
+            "default": 3
+          }
+        }
+      },
+      "video": {
+        "description": "生视频限额（单人/单群）",
+        "type": "object",
+        "items": {
+          "cost": {
+            "description": "单次成本点数",
+            "type": "float",
+            "default": 10.0,
+            "hint": "默认一次视频按 10 点计算，相当于 10 张图。"
+          },
+          "user_cooldown": {
+            "description": "单人冷却（秒）",
+            "type": "int",
+            "default": 300,
+            "hint": "建议不小于 180 秒，避免连续提交长任务。"
+          },
+          "group_cooldown": {
+            "description": "单群冷却（秒）",
+            "type": "int",
+            "default": 120
+          },
+          "user_attempts": {
+            "description": "单人调用次数上限",
+            "type": "int",
+            "default": 2
+          },
+          "user_attempt_window": {
+            "description": "单人调用计数窗口（秒）",
+            "type": "int",
+            "default": 3600
+          },
+          "user_quota": {
+            "description": "单人成功配额（点）",
+            "type": "float",
+            "default": 20.0
+          },
+          "user_quota_window": {
+            "description": "单人配额窗口（秒）",
+            "type": "int",
+            "default": 86400
+          },
+          "group_attempts": {
+            "description": "单群调用次数上限",
+            "type": "int",
+            "default": 5
+          },
+          "group_attempt_window": {
+            "description": "单群调用计数窗口（秒）",
+            "type": "int",
+            "default": 3600
+          },
+          "group_quota": {
+            "description": "单群成功配额（点）",
+            "type": "float",
+            "default": 50.0
+          },
+          "group_quota_window": {
+            "description": "单群配额窗口（秒）",
+            "type": "int",
+            "default": 86400
+          },
+          "user_concurrency": {
+            "description": "单人并发任务上限",
+            "type": "int",
+            "default": 1
+          },
+          "group_concurrency": {
+            "description": "单群并发任务上限",
+            "type": "int",
+            "default": 1
+          },
+          "global_concurrency": {
+            "description": "全局并发任务上限",
+            "type": "int",
+            "default": 1
+          }
+        }
+      },
+      "chat": {
+        "description": "对话限额（单人/单群）",
+        "type": "object",
+        "items": {
+          "cost": {
+            "description": "单次成本点数",
+            "type": "float",
+            "default": 0.2
+          },
+          "user_cooldown": {
+            "description": "单人冷却（秒）",
+            "type": "int",
+            "default": 5
+          },
+          "group_cooldown": {
+            "description": "单群冷却（秒）",
+            "type": "int",
+            "default": 3
+          },
+          "user_attempts": {
+            "description": "单人调用次数上限",
+            "type": "int",
+            "default": 30
+          },
+          "user_attempt_window": {
+            "description": "单人调用计数窗口（秒）",
+            "type": "int",
+            "default": 600
+          },
+          "user_quota": {
+            "description": "单人成功配额（点）",
+            "type": "float",
+            "default": 20.0
+          },
+          "user_quota_window": {
+            "description": "单人配额窗口（秒）",
+            "type": "int",
+            "default": 3600
+          },
+          "group_attempts": {
+            "description": "单群调用次数上限",
+            "type": "int",
+            "default": 100
+          },
+          "group_attempt_window": {
+            "description": "单群调用计数窗口（秒）",
+            "type": "int",
+            "default": 600
+          },
+          "group_quota": {
+            "description": "单群成功配额（点）",
+            "type": "float",
+            "default": 60.0
+          },
+          "group_quota_window": {
+            "description": "单群配额窗口（秒）",
+            "type": "int",
+            "default": 3600
+          },
+          "user_concurrency": {
+            "description": "单人并发任务上限",
+            "type": "int",
+            "default": 0
+          },
+          "group_concurrency": {
+            "description": "单群并发任务上限",
+            "type": "int",
+            "default": 0
+          },
+          "global_concurrency": {
+            "description": "全局并发任务上限",
+            "type": "int",
+            "default": 0
+          }
+        }
+      }
+    }
+  },
+  "generation": {
+    "description": "生成参数",
+    "type": "object",
+    "items": {
+      "default_image_size": {
+        "description": "默认生图尺寸",
+        "type": "string",
+        "default": "1024x1024",
+        "options": [
+          "1024x1024",
+          "1024x1792",
+          "1792x1024",
+          "1280x720",
+          "720x1280",
+          "1024x1536",
+          "1536x1024"
+        ],
+        "labels": [
+          "方图 1024×1024",
+          "竖图 1024×1792",
+          "横图 1792×1024",
+          "横图 1280×720",
+          "竖图 720×1280",
+          "竖图 1024×1536",
+          "横图 1536×1024"
+        ],
+        "hint": "指令与 LLM 工具都未指定尺寸时使用。"
+      },
+      "default_video_size": {
+        "description": "默认视频尺寸",
+        "type": "string",
+        "default": "1280x720",
+        "options": [
+          "1280x720",
+          "720x1280",
+          "1024x1024",
+          "1792x1024",
+          "1024x1792"
+        ],
+        "labels": [
+          "720p 横屏 1280×720",
+          "720p 竖屏 720×1280",
+          "方图 1024×1024",
+          "横屏 1792×1024",
+          "竖屏 1024×1792"
+        ]
+      },
+      "default_video_duration": {
+        "description": "默认视频时长（秒）",
+        "type": "int",
+        "default": 6
+      },
+      "video_durations": {
+        "description": "允许的视频时长选项",
+        "type": "list",
+        "default": [
+          6,
+          10,
+          15
+        ],
+        "items": {
+          "type": "int"
+        },
+        "hint": "指令里只有出现在此清单中的秒数才会被识别为时长参数。"
+      },
+      "enable_image_edit": {
+        "description": "启用图生图（自动识别图片）",
+        "type": "bool",
+        "default": true,
+        "hint": "开启后，消息中附带或引用的图片会自动作为参考图走图生图接口。"
+      },
+      "max_reference_images": {
+        "description": "单次最多携带参考图",
+        "type": "int",
+        "default": 2,
+        "hint": "参考图越多越容易串味，也越慢，建议不超过 2。"
+      },
+      "max_image_size_mb": {
+        "description": "参考图大小上限（MB）",
+        "type": "int",
+        "default": 12,
+        "hint": "超过该大小的参考图会被拒绝，不会静默退化成文生图。"
+      },
+      "expected_minutes": {
+        "description": "生图预计耗时（分钟）",
+        "type": "int",
+        "default": 2,
+        "hint": "仅用于告知用户，不影响实际生成。"
+      },
+      "expected_video_minutes": {
+        "description": "视频预计耗时（分钟）",
+        "type": "int",
+        "default": 5
+      }
+    }
+  },
+  "chat": {
+    "description": "对话参数",
+    "type": "object",
+    "items": {
+      "search_mode": {
+        "description": "联网搜索模式",
+        "type": "string",
+        "default": "auto",
+        "options": [
+          "auto",
+          "on",
+          "off"
+        ],
+        "labels": [
+          "auto：由模型自行判断是否需要联网",
+          "on：始终联网搜索",
+          "off：纯对话，不联网"
+        ],
+        "hint": "auto 模式下插件不附加搜索参数，完全交给 Grok 模型判断。"
+      },
+      "system_prompt": {
+        "description": "对话系统提示词",
+        "type": "text",
+        "default": "",
+        "hint": "留空表示不附加系统提示词。"
+      },
+      "temperature": {
+        "description": "温度",
+        "type": "float",
+        "default": 0.6,
+        "slider": {
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        }
+      },
+      "max_tokens": {
+        "description": "最大回复 token 数",
+        "type": "int",
+        "default": 0,
+        "hint": "0 表示不限制，由上游默认值决定。"
+      },
+      "max_reply_chars": {
+        "description": "回复最大字符数",
+        "type": "int",
+        "default": 3000,
+        "hint": "超过该长度会被截断，防止刷屏。"
+      },
+      "show_sources": {
+        "description": "显示参考来源链接",
+        "type": "bool",
+        "default": false,
+        "hint": "联网搜索时若上游返回引用来源，会附在回答末尾。"
+      },
+      "max_sources": {
+        "description": "最多显示来源数",
+        "type": "int",
+        "default": 5
+      },
+      "show_reasoning": {
+        "description": "显示思考过程",
+        "type": "bool",
+        "default": false,
+        "hint": "推理模型会返回 reasoning_content，开启后一并展示。"
+      },
+      "extra_body": {
+        "description": "额外请求体（JSON）",
+        "type": "text",
+        "default": "",
+        "collapsed": true,
+        "editor_mode": true,
+        "editor_language": "json",
+        "hint": "例如 {\"max_tokens\":4096}。会覆盖同名字段。"
+      }
+    }
+  },
+  "storage": {
+    "description": "存储与清理",
+    "type": "object",
+    "hint": "生成结果保存在 AstrBot 的 data/plugin_data/astrbot_plugin_grok_uuapi/，不会随插件更新丢失。",
+    "items": {
+      "retention_days": {
+        "description": "生成文件保留天数",
+        "type": "int",
+        "default": 7,
+        "hint": "超过该天数的图片/视频会在插件加载时清理。0 = 永不清理。"
+      },
+      "cleanup_on_start": {
+        "description": "插件加载时清理过期文件",
+        "type": "bool",
+        "default": true
+      },
+      "event_retention_days": {
+        "description": "配额记录保留天数",
+        "type": "int",
+        "default": 60,
+        "hint": "只清理已结束的记录，成功计费记录会保留用于统计。"
+      }
+    }
+  }
+}
