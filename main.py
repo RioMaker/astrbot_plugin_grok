@@ -466,7 +466,7 @@ class GrokSuitePlugin(Star):
         return UUAPIClient(
             base_url=base_url,
             api_key=api_key,
-            user_agent=self._str("api", "user_agent", default=f"{PLUGIN_NAME}/1.0.0"),
+            user_agent=self._str("api", "user_agent", default=f"{PLUGIN_NAME}/1.0.1"),
             image_timeout=self._float("api", "image_timeout", default=180.0, minimum=15.0),
             video_timeout=self._float("api", "video_timeout", default=600.0, minimum=30.0),
             chat_timeout=self._float("api", "chat_timeout", default=90.0, minimum=10.0),

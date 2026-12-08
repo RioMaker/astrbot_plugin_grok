@@ -58,7 +58,7 @@
       "user_agent": {
         "description": "请求 User-Agent",
         "type": "string",
-        "default": "AstrBot-GrokSuite/1.0.0",
+        "default": "AstrBot-GrokSuite/1.0.1",
         "collapsed": true,
         "hint": "部分中转网关会校验 User-Agent，不建议留空。"
       },
